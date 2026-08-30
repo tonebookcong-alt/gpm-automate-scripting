@@ -2,188 +2,221 @@
 name: gpm-automate-scripting
 description: >-
   Cẩm nang và quy chuẩn toàn diện để xây dựng kịch bản tự động hóa (script) trên GPM Automate (GPM Login).
-  Bao gồm: từ điển chi tiết tất cả các Action trong GPM, xử lý dữ liệu Excel/CSV tương thích, biến động giao diện (Runtime Variables),
-  đăng bài Fanpage Facebook (Ảnh & Video Reel), tự động comment link điều hướng, xử lý phân nhánh If/Else, các XPath chống trượt và đóng gói mã hóa (.gpmlaunch).
+  Bao gồm: từ điển chi tiết tất cả các Action (Browser & Phone), hệ thống biến mặc định ($profile, $inputExcel, $loopIndex),
+  xử lý dữ liệu Excel/CSV tương thích, biến động giao diện (Runtime Variables), đăng bài Fanpage Facebook (Ảnh & Video Reel),
+  tự động comment link điều hướng, xử lý phân nhánh If/Else, các XPath chống trượt và đóng gói mã hóa (.gpmlaunch).
 ---
 
-# Cẩm Nang Xây Dựng Kịch Bản GPM Automate Chuyên Nghiệp
+# Cẩm Nang Xây Dựng Kịch Bản GPM Automate Toàn Diện (Official & Real-World Guide)
 
-Tài liệu này tổng hợp toàn bộ quy chuẩn, kinh nghiệm thực chiến, từ điển chi tiết từng Action, cấu trúc logic và các kỹ thuật xử lý lỗi quan trọng nhất khi thiết kế kịch bản tự động hóa trên **GPM Automate (GPMLogin Automation Editor & Runtime)**.
+Tài liệu này là cẩm nang quy chuẩn tổng hợp từ tài liệu chính thức của **GPM Automate (docs.gpmautomate.com)** kết hợp cùng toàn bộ kinh nghiệm thực chiến, giải pháp xử lý lỗi và quy trình chuẩn hóa khi tự động hóa trên nền tảng **GPM Automate Editor & Runtime** (cho cả **Browser** và **Phone Android**).
 
 ---
 
-## 1. Từ Điển Chi Tiết Toàn Bộ Action Trong GPM Automate
+## 1. Tổng Quan Kiến Trúc & Hệ Sinh Thái GPM Automate
+
+### A. Hai Thành Phần Chính:
+1. **GPM Automate Editor:** Môi trường thiết kế luồng kịch bản trực quan (No-code / Low-code). Cho phép kéo thả các Action, chia nhánh logic (`If/Else`, `For`, `While`), tạo biến Runtime và gỡ lỗi (Debug/Test action).
+2. **GPM Automate Runtime:** Môi trường thực thi kịch bản (chạy độc lập hoặc nhúng trong GPMLogin). Cho phép nạp dữ liệu Excel động, phân bổ đa Profile chạy song song, hẹn giờ chạy kịch bản (Schedule) và theo dõi Log trực tiếp.
+
+### B. Đóng Gói Phân Phối Thương Mại (`.gpmlaunch`):
+- File **`.gpmlaunch`** là định dạng đóng gói độc quyền của GPM Automate:
+  - Mã hóa nhị phân toàn bộ mã nguồn và logic kịch bản.
+  - Người dùng cuối chỉ cần mở bằng **GPM Automate Runtime** để nhập dữ liệu và bấm Run.
+  - Hoàn toàn chống xem trộm hoặc sửa đổi logic bên trong.
+
+---
+
+## 2. Hệ Thống Biến Mặc Định Của Hệ Thống (System Variables)
+
+Trong GPM Automate, tất cả các biến (biến hệ thống và biến tự định nghĩa) **bắt buộc bắt đầu bằng ký tự `$`**.
+
+### A. Nhóm Biến Thông Tin Profile (Browser):
+- `🆔 $profileId`: Trả về ID định danh duy nhất của profile đang mở.
+- `🏷️ $profileName`: Trả về tên hiển thị của profile đang chạy.
+- `🌐 $profileProxy`: Trả về thông tin Proxy (IP/Port/User/Pass) của profile đang sử dụng.
+
+### B. Nhóm Biến Vòng Lặp & Luồng:
+- `🔄 $loopIndex`: Chỉ số (thứ tự đếm) hiện tại của vòng lặp `For`. Tự động tăng lên sau mỗi vòng lặp.
+
+### C. Nhóm Biến Dữ Liệu Excel (`$inputExcel`):
+- `📂 $inputExcel`: Đối tượng file Excel đầu vào đang được nạp tại Runtime.
+- `📍 $inputExcelFileLocation`: Đường dẫn tuyệt đối của file Excel trên máy tính người dùng.
+- `📊 $inputExcelTotalRows`: Tổng số dòng có dữ liệu trong file Excel.
+- `🔢 $inputExcelCurrentRow`: Số thứ tự dòng hiện tại được gán riêng cho Profile đang chạy.
+
+---
+
+## 3. Từ Điển Chi Tiết Toàn Bộ Action Trong GPM Automate
 
 ### 🧱 Nhóm 1: `Block` (Điều Khiển Luồng & Khối Lệnh)
 
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
+| Tên Action | Chức năng | Các thông số chính (Property) | Mẹo thực chiến |
 |---|---|---|---|
-| **`Normal block`** | Khối phân vùng kịch bản: `Before browser opened` (chạy trước khi mở trình duyệt), `Main logic` (chạy khi trình duyệt đang mở), `After browser closed` (chạy sau khi tắt trình duyệt). | Không có thông số đặc biệt. | Luôn đặt các lệnh đọc Excel hoặc khởi tạo biến vào `Before browser opened` để tiết kiệm tài nguyên. |
-| **`For`** | Vòng lặp đếm số lần chạy từ `Start` đến `End - 1`. | - `Start`: Giá trị bắt đầu.<br>- `End`: Giá trị kết thúc.<br>- `Increase by`: Bước nhảy (thường là 1). | **Không viết phép tính** như `+ 1` vào ô `End` vì GPM sẽ lỗi thành 0. Muốn chạy từ dòng 2 đến 5 thì điền `Start: 2, End: 6`. |
-| **`While`** | Vòng lặp lặp đi lặp lại chừng nào điều kiện logic còn đúng. | - `Condition`: Biểu thức logic (ví dụ: `$status != 'SUCCESS'`). | Thích hợp cho các tác vụ chờ tải trang hoặc thử lại cho đến khi thành công. |
-| **`If`** | Rẽ nhánh điều kiện. Chỉ thực hiện các lệnh bên trong nếu điều kiện đúng. | - `Condition`: Biểu thức so sánh (ví dụ: `$post_type == 'Ảnh'`). | Có thể so sánh chuỗi bằng `==` hoặc so sánh số bằng `>`, `<`, `!=`. |
-| **`Else if`** | Nhánh điều kiện phụ khi khối `If` ở trên sai. | - `Condition`: Biểu thức điều kiện phụ. | Dùng khi có từ 3 lựa chọn trở lên (ví dụ: Ảnh, Reel, Story). |
-| **`Else`** | Nhánh mặc định cuối cùng khi tất cả các điều kiện `If`/`Else if` đều sai. | Không cần điền điều kiện. | Dùng làm nhánh dự phòng hoặc lựa chọn thứ 2 (ví dụ: Nếu không phải Ảnh thì mặc định là Reel). |
+| **`Normal block`** | Khối phân vùng: `Before browser opened`, `Main logic`, `After browser closed`. | Không có. | Đặt đọc Excel/khởi tạo biến vào `Before browser opened` để chạy trước khi bật trình duyệt. |
+| **`For`** | Vòng lặp đếm từ `Start` đến `End - 1` với bước nhảy `Increase by`. | `Start`, `End`, `Increase by`. | **Không viết phép tính `+ 1`** vào ô `End`. Muốn chạy dòng 2 đến 5 thì điền `Start: 2, End: 6`. Khi dùng `$inputExcelCurrentRow`, đặt `Start: 2, End: 3` (chạy 1 lượt). |
+| **`While`** | Lặp liên tục chừng nào `Condition` còn Đúng (`true`). | `Condition` (ví dụ: `$status != 'SUCCESS'`). | Dùng để chờ một trạng thái hoặc thử lại (retry) nhiều lần. |
+| **`If`** | Rẽ nhánh khi điều kiện Đúng (`$post_type == 'Ảnh'`). | `Condition`. | So sánh chuỗi bằng `==` hoặc số bằng `>`, `<`, `!=`. |
+| **`Else if`** | Điều kiện phụ khi `If` sai. | `Condition`. | Dùng khi có từ 3 nhánh lựa chọn trở lên. |
+| **`Else`** | Nhánh mặc định cuối cùng khi tất cả điều kiện trên đều sai. | Không cần điền điều kiện. | Dùng làm nhánh dự phòng hoặc chế độ thứ 2 (Reel). |
 
 ---
 
-### 📦 Nhóm 2: `Variables` (Biến & Nhập Liệu Người Dùng)
+### ⚙️ Nhóm 2: `Workflow` & `Variables`
 
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
+| Tên Action | Chức năng | Các thông số chính (Property) | Mẹo thực chiến |
 |---|---|---|---|
-| **`Set variable`** | Gán giá trị cho một biến hoặc tạo ô nhập liệu ngoài giao diện Runtime. | - `Variable Value`: Giá trị mặc định.<br>- `Allow user input from the interface`: Tích chọn để hiện ra ngoài Runtime.<br>- `Input type`: `Text`, `File`, `ComboBox` (Menu chọn).<br>- `ComboBox list`: Danh sách lựa chọn cách nhau bởi dấu phẩy (ví dụ: `Ảnh, Reel`).<br>- `Output Variable Name`: Tên biến.<br>- `Note`: Nhãn hiển thị cho người dùng ngoài giao diện. | Đây là cách tốt nhất để biến script thành công cụ thương mại có menu chọn thân thiện cho khách hàng. |
+| **`Set variable`** | Gán giá trị cho biến hoặc tạo ô nhập ngoài Runtime. | `Variable Value`, `Allow user input from interface`, `Input type` (Text/File/ComboBox), `ComboBox list`, `Output Variable Name`, `Note`. | Điền `Note` để làm nhãn tiếng Việt hiển thị ngoài màn hình cấu hình Runtime cho người dùng chọn. |
+| **`Increase / Decrease variable`** | Tăng / Giảm giá trị của biến một lượng số. | `Variable Name`, `Increase by` / `Decrease by`. | Dùng để đếm số bài đã đăng hoặc số lần lặp tùy chỉnh. |
+| **`Count`** | Đếm độ dài chuỗi hoặc số phần tử trong mảng/danh sách. | `Input`, `Output Variable Name`. | Dùng kiểm tra dữ liệu đầu vào có rỗng không. |
+| **`Delay`** | Tạm dừng chờ trong khoảng ngẫu nhiên (mili-giây). | `Min delay`, `Max delay` (ví dụ `3000,5000`). | Sử dụng giữa các thao tác để tạo độ trễ tự nhiên, chống checkpoint. |
+| **`Exit loop` / `Next loop`** | Thoát hẳn vòng lặp (`break`) hoặc nhảy sang vòng lặp kế tiếp (`continue`). | Không có. | Dùng khi gặp bài viết lỗi hoặc bài đã đăng rồi. |
+| **`Stop` / `Throw`** | Dừng toàn bộ kịch bản hoặc bắn ra một lỗi cảnh báo. | `Error message`. | Dùng khi phát hiện tài khoản bị khóa hoặc thiếu file dữ liệu quan trọng. |
 
 ---
 
-### 📁 Nhóm 3: `File & Folder` (Xử Lý Excel & Tệp Tin)
+### 📁 Nhóm 3: `File & Folder` & Xử Lý Excel
 
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
+| Tên Action | Chức năng | Các thông số chính (Property) | Mẹo thực chiến |
 |---|---|---|---|
-| **`Read excel file`** | Đọc dữ liệu từ file `.xlsx` hoặc `.csv` vào biến. | - `File Path`: Đường dẫn file (dùng `$inputExcelFileLocation`).<br>- `Sheet index`: Số thứ tự sheet (bắt đầu từ `0`).<br>- `Column Name or Index`: Số thứ tự cột (1-indexed: 11 = Caption, 13 = Ảnh, 14 = Reel).<br>- `Row Index`: Dòng cần đọc (`$inputExcelCurrentRow` hoặc `$loopIndex`).<br>- `Output Variable Name`: Tên biến lưu kết quả (`caption`, `image_path`). | **Luôn dùng số thứ tự cột** thay vì tên tiếng Việt để tránh lỗi font hoặc ký tự đặc biệt. |
-| **`Write excel file`** | Ghi kết quả hoặc cập nhật trạng thái (`DA_DANG`) vào file Excel. | - `File Path`: Đường dẫn file.<br>- `Row / Column`: Tọa độ ô cần ghi.<br>- `Value`: Nội dung cần ghi. | Dùng để đánh dấu những bài đã đăng xong, tránh đăng trùng lần sau. |
+| **`Read excel file`** | Đọc dữ liệu ô trong bảng tính vào biến. | `File Path` (`$inputExcelFileLocation`), `Sheet index` (`0`), `Column Name or Index` (`11`), `Row Index` (`$inputExcelCurrentRow`), `Output Variable Name`. | **Luôn dùng số thứ tự cột dạng số nguyên (11, 12, 13)** thay vì tên chữ tiếng Việt để tránh lỗi font. |
+| **`Write excel file`** | Ghi giá trị vào ô xác định trong file Excel. | `File Path`, `Row`, `Col`, `Value`. | Dùng để ghi nhận trạng thái `DA_DANG` hoặc lưu ID bài viết. |
+| **`Append excel file`** | Thêm 1 dòng mới vào cuối file Excel hiện tại. | `File Path`, `Data`. | Dùng cho các tool thu thập dữ liệu (cào data/crawl). |
+| **`File read all text / lines`** | Đọc toàn bộ nội dung file text (`.txt`). | `File Path`, `Output Variable Name`. | Đọc danh sách comment, proxy hoặc user-agent. |
+| **`File append line`** | Ghi nối thêm một dòng vào cuối file text. | `File Path`, `Text`. | Ghi log cục bộ hoặc lưu tài khoản đã chạy. |
+| **`File / Folder exists`** | Kiểm tra file hoặc thư mục có tồn tại hay không. | `Path`, `Output Variable Name` (true/false). | Kiểm tra trước khi upload ảnh/video xem file có trên máy không. |
 
 ---
 
-### 🌐 Nhóm 4: `Browser - Navigation` (Điều Hướng Trình Duyệt)
+### 🔤 Nhóm 4: `Text & Number` & Tiện Ích
 
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
+| Tên Action | Chức năng | Các thông số chính (Property) | Mẹo thực chiến |
 |---|---|---|---|
-| **`Go to URL`** | Mở một địa chỉ website bất kỳ trên trình duyệt. | - `URL`: Địa chỉ web (có thể dùng biến như `$page_url`).<br>- `Delay after completion`: Thời gian chờ web load (thường `4000,6000` ms). | Luôn đặt Delay từ 4-6 giây sau khi mở URL để trang web kịp nạp JavaScript. |
-| **`Refresh page`** | Tải lại trang web hiện tại (tương đương phím F5). | `Delay after completion`. | Dùng khi mạng chập chờn hoặc trang bị kẹt cần load lại. |
-| **`Close tab` / `Close browser`** | Đóng tab hiện tại hoặc tắt hẳn trình duyệt. | Không bắt buộc cấu hình. | GPM sẽ **tự động đóng trình duyệt** khi hết kịch bản, không nhất thiết phải thêm lệnh này ở cuối. |
+| **`2FA code`** | **Tự động tạo mã OTP 6 số từ Secret Key 2FA.** | `2FA Secret Key`, `Output Variable Name`. | Cực kỳ tiện lợi cho kịch bản tự động đăng nhập Facebook, Gmail, Twitter không cần mở tool ngoài! |
+| **`Split text`** | Tách chuỗi văn bản thành danh sách theo ký tự phân cách. | `Text`, `Separator` (`\|`, `,`, `\n`), `Output Variable Name`. | Dùng để bóc tách định dạng `UID\|PASS\|2FA\|COOKIE`. |
+| **`Random text / number`** | Tạo chuỗi hoặc số ngẫu nhiên. | `Length`, `Min`, `Max`. | Thêm mã ngẫu nhiên vào cuối caption để chống trùng bài. |
+| **`Regex`** | Trích xuất dữ liệu bằng biểu thức chính quy. | `Pattern`, `Input Text`, `Output Variable Name`. | Trích xuất link báo, mã token, UID từ mã nguồn HTML. |
+| **`Read json`** | Đọc giá trị từ chuỗi JSON. | `JSON string`, `Json Path`, `Output Variable Name`. | Phân tích kết quả trả về từ các API. |
 
 ---
 
-### 🖱️ Nhóm 5: `Browser - Mouse` (Thao Tác Chuột)
+### 🌐 Nhóm 5: `Browser - Navigation` & `Element`
 
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
+| Tên Action | Chức năng | Các thông số chính (Property) | Mẹo thực chiến |
 |---|---|---|---|
-| **`Mouse click`** | Click chuột trái vào một phần tử trên trang web theo XPath. | - `Click Type`: `Click by Xpath`.<br>- `XPath`: Đoạn mã định vị phần tử.<br>- `Delay after completion`: Thời gian nghỉ sau khi click. | Dùng toán tử `\|` trong XPath để gộp nhiều trường hợp (ví dụ: `//span[text()='Đăng'] \| //div[@aria-label='Đăng']`). |
-| **`Mouse try to click`** | Thử click vào phần tử nếu nó xuất hiện, nếu không có thì bỏ qua (không báo lỗi). | - `XPath`: Phần tử cần thử click.<br>- `Timeout`: Thời gian tối đa để tìm. | Cực kỳ hữu ích để tự động tắt các popup quảng cáo hoặc banner thông báo bất ngờ. |
-| **`Mouse scroll`** | Lăn con lăn chuột lên hoặc xuống theo số nấc tự nhiên như người thật. | - `Number of scrolls`: Số nấc lăn (ví dụ: `2` hoặc `3`).<br>- `Direction`: `Down` (cuộn xuống) hoặc `Up` (cuộn lên).<br>- `Delay after completion`: Thường để `2000,3000` ms. | **Khuyên dùng nhất** để cuộn bài viết, tránh được lỗi không tìm thấy thẻ của `Scroll to element`. |
+| **`Go to URL`** | Mở một địa chỉ trang web bất kỳ. | `URL`, `Delay after completion` (`4000,6000`). | Luôn để delay 4-6s sau khi mở URL để web kịp load JS. |
+| **`Wait element`** | Chờ một phần tử xuất hiện trên trang trước khi thực hiện tiếp. | `XPath`, `Timeout` (ms). | Tránh lỗi `no such element` khi mạng lag hoặc web load chậm. |
+| **`Get element text / attribute`**| Lấy nội dung chữ hoặc thuộc tính (`href`, `src`, `value`) của phần tử. | `XPath`, `Attribute Name`, `Output Variable Name`. | Dùng để lấy link bài viết sau khi đăng xong. |
+| **`Count element`** | Đếm số lượng phần tử khớp với XPath. | `XPath`, `Output Variable Name`. | Dùng kiểm tra xem nút hoặc thông báo có xuất hiện hay không. |
 
 ---
 
-### ⌨️ Nhóm 6: `Browser - Keyboard` (Bàn Phím & Upload Tệp)
+### 🖱️ Nhóm 6: `Browser - Mouse`, `Keyboard` & `Scroll`
 
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
+| Tên Action | Chức năng | Các thông số chính (Property) | Mẹo thực chiến |
 |---|---|---|---|
-| **`Key press`** | Nhập văn bản hoặc gõ phím chức năng (Enter, Tab, Esc...). | - `Type`: `Text` (nhập văn bản), `Single key` (phím đơn), `Combo key` (tổ hợp phím).<br>- `Key`: Nội dung chữ (dùng `$caption`, `READ MORE: $article_link`) hoặc tên phím (`Enter`).<br>- `Delay each character`: Đặt **`-1`** để dán nhanh toàn bộ văn bản một lần, không lỗi emoji. | Khi gõ `READ MORE: $article_link`, GPM sẽ tự động thay biến thành đường link thực tế. |
-| **`File upload`** | Nạp trực tiếp đường dẫn file từ máy tính vào thẻ `<input type="file">` của web. | - `XPath`: `//div[@role='dialog']//input[@type='file']` hoặc `//input[@type='file']`.<br>- `File Path`: Biến chứa đường dẫn file (`$image_path`, `$reel_path`).<br>- `Delay after completion`: `6000,8000` (cho ảnh), `15000,20000` (cho video). | ⚠️ **TUYỆT ĐỐI KHÔNG CLICK** vào nút "Tải ảnh" trước khi gọi action này (tránh làm bật cửa sổ Windows `Open` gây khóa trình duyệt). |
+| **`Mouse click`** | Click chuột trái vào phần tử định vị bởi XPath. | `Click Type: Click by Xpath`, `XPath`, `Delay after completion`. | Dùng dấu `\|` để gộp nhiều biến thể XPath đề phòng giao diện đổi. |
+| **`Mouse try to click`** | Thử click phần tử nếu có, bỏ qua nếu không tìm thấy (không báo lỗi). | `XPath`, `Timeout`. | Dùng để tự động tắt popup quảng cáo, thông báo bất ngờ. |
+| **`Mouse scroll`** | Lăn chuột lên/xuống theo số nấc tự nhiên. | `Number of scrolls` (`2` hoặc `3`), `Direction: Down`, `Delay`. | **Chuẩn xác nhất** cho việc cuộn xem bài viết hoặc mở ô cmt. |
+| **`Random scroll`** | Tự động cuộn ngẫu nhiên mô phỏng người dùng thật. | `Delay after completion`. | Rất tốt cho các script nuôi tài khoản tương tác. |
+| **`Key press`** | Nhập văn bản hoặc phím điều khiển. | `Type: Text / Single key`, `Key`, `Delay each character: -1`, `Delay after`. | Đặt `-1` để dán văn bản tức thì, giữ nguyên dấu tiếng Việt và emoji. |
+| **`File upload`** | Nạp đường dẫn file máy tính vào thẻ `<input type="file">`. | `XPath: //div[@role='dialog']//input[@type='file']`, `File Path`, `Delay`. | ⚠️ **KHÔNG CLICK** vào nút "Tải ảnh" trước khi gọi action này để tránh bật popup Windows `Open`. |
 
 ---
 
-### 📜 Nhóm 7: `Browser - Scroll` (Các Dạng Cuộn Trang)
+### 🤖 Nhóm 7: `AI`, `Mail`, `HTTP`, `Cookie` & `JavaScript`
 
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
-|---|---|---|---|
-| **`Random scroll`** | Tự động cuộn trang lên xuống ngẫu nhiên mô phỏng hành vi lướt xem của con người. | - `Delay after completion`: Thời gian dừng sau khi cuộn. | Thích hợp cho các kịch bản nuôi tài khoản (nuôi nick, tương tác newsfeed). |
-| **`Scroll to element`** | Cuộn trang tới đúng vị trí của phần tử theo XPath. | - `XPath`: Đoạn mã định vị phần tử cần cuộn tới. | Nếu phần tử chưa xuất hiện trên DOM (ví dụ ô comment chưa mở) thì sẽ báo lỗi `no such element`. Nên dùng `Mouse scroll` an toàn hơn. |
-| **`Scroll to top / bottom`** | Cuộn một mạch lên đầu trang hoặc xuống đáy trang. | `Delay after completion`. | Cẩn thận khi dùng với trang có infinite scroll (cuộn vô tận như Facebook/Tiktok). |
-
----
-
-### ⏳ Nhóm 8: `Workflow / Utilities` (Tiện Ích & Thời Gian)
-
-| Tên Action | Chức năng chi tiết | Các thông số quan trọng (Property) | Mẹo thực chiến |
-|---|---|---|---|
-| **`Delay`** | Tạm dừng kịch bản trong khoảng thời gian ngẫu nhiên (mili-giây). | - `Min delay`, `Max delay`: Ví dụ `3000,5000` (tạm dừng 3-5 giây). | Sử dụng delay ngẫu nhiên giữa các thao tác quan trọng giúp giảm 99% tỷ lệ bị checkpoint hoặc khóa tài khoản. |
+| Tên Action | Chức năng | Mẹo thực chiến |
+|---|---|---|
+| **`ChatGPT` / `DeepSeek`** | Gọi trực tiếp mô hình AI để sinh bài viết, viết lại caption, dịch thuật, tóm tắt nội dung. | Tự động hóa sáng tạo nội dung không giới hạn ngay trong kịch bản. |
+| **`Read mail code` / `Read outlook`** | Kết nối qua giao thức IMAP/OAuth2 để đọc mã OTP kích hoạt gửi về Email. | Tự động giải quyết xác minh email, unlock tài khoản. |
+| **`HTTP Request / Download`** | Gửi yêu cầu GET/POST tới Web API hoặc tải file về máy. | Tích hợp dịch vụ giải captcha bên thứ 3 hoặc gửi tin nhắn Telegram báo cáo. |
+| **`Import / Export cookie`** | Nạp hoặc trích xuất Cookie của trình duyệt. | Đăng nhập tài khoản siêu tốc qua cookie không cần tài khoản/mật khẩu. |
+| **`Execute JS code`** | Chạy đoạn mã JavaScript trực tiếp trên console trình duyệt. | Thao tác DOM chuyên sâu, xóa phần tử che khuất màn hình. |
 
 ---
 
-## 2. Cấu Trúc Dữ Liệu & Quy Chuẩn File Excel / CSV
+### 📱 Nhóm 8: `Phone Automation` (Tự Động Hóa Điện Thoại Android)
 
-### A. Tương thích định dạng (Engine Compatibility)
-- **Lỗi thường gặp:** GPM Automate Runtime báo lỗi `Cannot read the input excel file — check the path and format` khi đọc file `.xlsx` được tạo bởi thư viện Python `openpyxl`.
-- **Giải pháp chuẩn:**
-  1. Khi xuất file `.xlsx` từ Python/Pandas, bắt buộc dùng engine **`xlsxwriter`**:
+| Module | Các Action Chính | Công dụng |
+|---|---|---|
+| **`Phone - App`** | `Install app`, `Uninstall app`, `Start app`, `Stop app`, `Clean app data`. | Quản lý vòng đời ứng dụng trên điện thoại (cài đặt, mở, tắt, xóa dữ liệu app). |
+| **`Phone - Device`** | `Lock / Unlock device`, `Toggle service` (Bật/tắt 4G/Wifi/Máy bay), `Check network`, `Reconnect`. | Điều khiển phần cứng và kết nối mạng ADB của điện thoại. |
+| **`Phone - Navigation`**| `Press back`, `Press home`, `Press menu`. | Điều hướng phím cứng ảo trên Android. |
+| **`Phone - File & Clipboard`** | `Push file`, `Pull file`, `Copy / Set / Paste clipboard`. | Trao đổi dữ liệu ảnh/video và văn bản giữa máy tính và điện thoại. |
+| **`Phone - Action & Element`** | `Touch` (chạm theo XPath/tọa độ), `Scroll` (vuốt màn hình), `Type text`, `Press key`, `Get element data`, `Has element`. | Thao tác chạm vuốt và tương tác UI với độ chính xác cao qua GPM UI Automator. |
+| **`Phone - Shell`** | `Execute ADB`, `Execute CMD`. | Chạy trực tiếp câu lệnh Linux/Android Shell trong thiết bị. |
+
+---
+
+## 4. Quy Chuẩn Xử Lý Dữ Liệu Excel / CSV
+
+### A. Định dạng tương thích 100%:
+- **Lỗi `Cannot read the input excel file`:** Do file Excel được tạo bởi thư viện `openpyxl` thiếu một số schema XML mà bộ parser của GPM yêu cầu.
+- **Khắc phục:**
+  1. Khi xuất bằng Python/Pandas, bắt buộc dùng **`engine='xlsxwriter'`**:
      ```python
      df.to_excel(
          r"C:\du_lieu\hoan_thanh.xlsx", index=False, engine="xlsxwriter"
      )
      ```
-  2. Hoặc xuất định dạng **`.csv` (UTF-8-SIG)** để hỗ trợ tiếng Việt có dấu:
+  2. Hoặc xuất file **`.csv` với encoding `utf-8-sig`**:
      ```python
      df.to_csv(
          r"C:\du_lieu\hoan_thanh.csv", index=False, encoding="utf-8-sig"
      )
      ```
 
-### B. Quy tắc chỉ số Cột và Dòng (1-Indexed)
-GPM Automate truy xuất Excel theo chuẩn **1-Indexed**:
-- **Dòng 1:** Luôn là dòng Tiêu đề (Header).
-- **Dòng 2 trở đi:** Là các dòng dữ liệu thật.
-- **Cột:** Đếm từ 1 (Cột A = 1, B = 2, C = 3,... K = 11, L = 12, M = 13, N = 14).
+### B. Quy chuẩn 1-Indexed:
+- Dòng 1: Tiêu đề.
+- Dòng 2 trở đi: Dữ liệu.
+- Cột: 1-indexed (A=1, B=2,... K=11, L=12, M=13, N=14, O=15).
 
 ---
 
-## 3. Vòng Lặp `For` & Cơ Chế Phân Phối Đa Profile
+## 5. Quy Trình Chuẩn Đăng Bài Fanpage (Ảnh & Video Reels)
 
-### A. Chế độ Chạy Đơn lẻ / Test (`Each profile reads all rows`):
-- **Khối `For`:**
-  - `Start`: `2` (bắt đầu từ dòng dữ liệu 1).
-  - `End`: `3` (chạy 1 bài test) hoặc `Số_dòng_cuối + 1` (ví dụ `6` để chạy 4 bài).
+```
+[Before browser opened]
+ ├── Set variable ($post_type = 'Ảnh' | ComboBox: 'Ảnh, Reel')
+ └── Read excel file ($inputExcelFileLocation)
 
-### B. Chế độ Chạy Đa Profile Song Song (`Each profile reads one row`):
-- **Màn hình Runtime:** Chọn `🔘 Each profile reads one row`.
-- **Khối `For`:** Đặt `Start: 2, End: 3` (mỗi profile chỉ chạy 1 lượt).
-- **Các khối `Read excel file`:** Ở ô **`Row Index`**, điền biến:
-  ```text
-  $inputExcelCurrentRow
-  ```
-  *(GPM Runtime sẽ tự động chia: Profile 1 nhận dòng 2, Profile 2 nhận dòng 3,... hoàn toàn tự động và độc lập).*
-
----
-
-## 4. Quy Trình & Bộ XPath Đăng Bài Fanpage (Ảnh & Reel)
-
-### 🌿 A. Nhánh ĐĂNG ẢNH (`$post_type == 'Ảnh'`)
-
-1. **Vào Fanpage:** `Go to URL` (`$page_url`), Delay `4000,6000`.
-2. **Mở khung tạo bài viết:** `Mouse click` (XPath: `//span[contains(text(),'bạn đang nghĩ gì') or contains(text(),'bạn đang nghĩ gì thế')]`), Delay `2000,3000`.
-3. **Gõ Caption:** `Key press` (Type: `Text`, Key: `$caption`, Delay each char: `-1`, Delay after: `1500,2000`).
-4. **Tải File Ảnh lên:** `File upload` (XPath: `//div[@role='dialog']//input[@type='file']`, File Path: `$image_path`, Delay: `6000,8000`).
-5. **Bấm nút Đăng bài:** `Mouse click` (XPath: `//div[@aria-label='Đăng'] | //span[text()='Đăng']`, Delay: `10000,15000`).
-6. **Cuộn xuống mở ô bình luận:** `Mouse scroll` (Number of scrolls: `2`, Delay: `2000,3000`).
-7. **Bấm icon 💬 Bình luận:** `Mouse click` (XPath: `(//*[contains(@aria-label,'bình luận') or contains(@aria-label,'Bình luận') or contains(@aria-label,'Comment')])[1] | ((//div[@role='article'])[1]//div[@role='button'])[2]`, Delay: `2000,3000`).
-8. **Gõ link bài báo & Gửi:**
-   - `Key press`: Type `Text`, Key: `READ MORE: $article_link`, Delay each char: `-1`, Delay after: `1500,2000`.
-   - `Key press`: Type `Single key`, Key: `Enter`, Delay after: `5000,8000`.
-
----
-
-### 🎥 B. Nhánh ĐĂNG VIDEO REEL (`$post_type == 'Reel'`)
-
-1. **Mở khung tạo bài viết & Gõ Caption:** (Tương tự như trên).
-2. **Tải File Video Reel lên:** `File upload` (XPath: `//div[@role='dialog']//input[@type='file']`, File Path: `$reel_path`, Delay: `12000,15000`).
-3. **Bấm nút Đăng Reel:** `Mouse click` (XPath: `//div[@aria-label='Đăng'] | //span[text()='Đăng']`, Delay: **`25000,30000`** - *chờ 25-30 giây cho xuất bản video xong và hiện popup thông báo*).
-4. **Bấm vào Banner thông báo nổi ở góc trái:**
-   - `Mouse click` (XPath: `//div[@role='alert']//*[contains(text(),'Đã đăng thước phim')] | //div[contains(.,'Thông báo mới')]//*[contains(text(),'Đã đăng thước phim')]`, Delay: `3000,4000`).
-5. **Click vào ô bình luận trên trang Reel:** `Mouse click` (XPath: `//div[@role='textbox']`, Delay: `1500,2000`).
-6. **Gõ link bài báo & Gửi:**
-   - `Key press`: Type `Text`, Key: `READ MORE: $article_link`, Delay each char: `-1`.
-   - `Key press`: Type `Single key`, Key: `Enter`, Delay: `5000,8000`.
+[Main logic]
+ └── For ($loopIndex từ 2 đến 3)
+      ├── Go to URL ($page_url)
+      ├── Mouse click (Mở khung tạo bài: //span[contains(text(),'bạn đang nghĩ gì')])
+      ├── Read excel file (Cột 11 ➔ $caption)
+      ├── Key press (Gõ $caption, Delay each char: -1)
+      ├── Read excel file (Cột 12 ➔ $article_link)
+      │
+      ├── 🔀 If ($post_type == 'Ảnh')
+      │    ├── Read excel file (Cột 13 ➔ $image_path)
+      │    ├── File upload (//div[@role='dialog']//input[@type='file'], $image_path, Delay: 6-8s)
+      │    ├── Mouse click (Nút Đăng: //div[@aria-label='Đăng'] | //span[text()='Đăng'], Delay: 10-15s)
+      │    ├── Mouse scroll (Number of scrolls: 2, Delay: 2-3s)
+      │    ├── Mouse click (Icon 💬: (//*[contains(@aria-label,'bình luận')])[1] | ((//div[@role='article'])[1]//div[@role='button'])[2])
+      │    ├── Key press (Text: READ MORE: $article_link, Delay: -1)
+      │    └── Key press (Single key: Enter, Delay: 5-8s)
+      │
+      └── 🔀 Else (Chế độ Reel)
+           ├── Read excel file (Cột 14 ➔ $reel_path)
+           ├── File upload (//div[@role='dialog']//input[@type='file'], $reel_path, Delay: 12-15s)
+           ├── Mouse click (Nút Đăng: //div[@aria-label='Đăng'] | //span[text()='Đăng'], Delay: 25-30s)
+           ├── Mouse click (Banner popup nổi góc trái: //div[@role='alert']//*[contains(text(),'Đã đăng thước phim')] | //div[contains(.,'Thông báo mới')]//*[contains(text(),'Đã đăng thước phim')])
+           ├── Mouse click (Ô bình luận bên phải trang Reel: //div[@role='textbox'], Delay: 1.5-2s)
+           ├── Key press (Text: READ MORE: $article_link, Delay: -1)
+           └── Key press (Single key: Enter, Delay: 5-8s)
+```
 
 ---
 
-## 5. Tổng Hợp Các Lỗi Thường Gặp & Giải Pháp (Troubleshooting)
+## 6. Bảng Tổng Hợp Lỗi Thực Chiến & Giải Pháp (Troubleshooting)
 
-| Vấn đề gặp phải | Nguyên nhân | Cách khắc phục triệt để |
+| Vấn đề | Nguyên nhân | Cách khắc phục triệt để |
 |---|---|---|
-| **Bấm Run báo Completed sau 2 giây** | `Start >= End` trong khối `For` (hoặc điền `+ 1` khiến End = 0) | Đặt `Start: 2, End: 3` (hoặc `End: 6`). Không dùng phép tính trong ô End. |
+| **Chạy 2 giây báo Succeeded luôn** | Ô `End` của khối `For` để `+ 1` hoặc `Start >= End` | Đặt số nguyên cố định `Start: 2, End: 3`. Tuyệt đối không viết biểu thức tính toán trong ô `End`. |
 | **Gõ ra chữ "Cv" hoặc "{"** | Dùng sai `Combo key` hoặc cú pháp `{{...}}` | Dùng `Key press` kiểu `Text`, truyền `$tên_biến` và để `Delay each character: -1`. |
-| **Báo `invalid argument: 'text' is empty`** | Action đọc Excel trả về chuỗi rỗng do dùng tên cột tiếng Việt | Đổi `Column Name or Index` sang số thứ tự cột dạng số nguyên (ví dụ: 11, 13). |
-| **Bật cửa sổ Windows `Open` đen xì chặn tool** | Click chuột vào chữ "Thêm ảnh/video" trước khi upload | Xóa lệnh click đó đi. Chỉ dùng duy nhất `File upload` vào `//div[@role='dialog']//input[@type='file']`. |
-| **Đăng xong bị tắt tab hỏi "Rời khỏi trang?"** | Chưa kịp bấm Đăng hoặc mạng chưa load xong mà script đã kết thúc | Tăng Delay sau `File upload` (6-8s) và sau nút `Đăng` (10-15s). |
-| **Reel bị click nhầm vào menu "Thước phim"** | XPath chứa `contains(text(),'thước phim')` bắt nhầm menu bên trái | Đổi XPath thành `//div[@role='alert']//*[contains(text(),'Đã đăng thước phim')]` và tăng delay chờ xuất bản lên 25s. |
-
----
-
-## 6. Đóng Gói Thương Mại & Bảo Mật Code (.gpmlaunch)
-
-1. Trong **GPM Automate Editor** ➔ Bấm menu **`Build`** (trên cùng).
-2. Chọn **`Build to .gpmlaunch`**.
-3. File `.gpmlaunch` xuất ra đã được **mã hóa nhị phân 100%**:
-   - Khách hàng/đối tác chỉ cần mở bằng **GPM Automate Runtime**.
-   - Họ chỉ thấy giao diện chọn file Excel, chọn Profile và bấm Run.
-   - Hoàn toàn chống dịch ngược và không xem được cấu trúc logic bên trong.
+| **Báo lỗi `invalid argument: 'text' is empty`** | Action đọc Excel bị rỗng do dùng tên cột tiếng Việt | Đổi `Column Name or Index` sang số thứ tự cột dạng số nguyên (11, 13). |
+| **Bật cửa sổ Windows `Open` đen xì chặn tool** | Click chuột vào nút "Thêm ảnh/video" trước khi upload | Xóa lệnh click đó đi. Chỉ dùng duy nhất action `File upload`. |
+| **Bấm nhầm nút menu "Thước phim" bên trái** | XPath `contains(text(),'thước phim')` quá rộng | Dùng: `//div[@role='alert']//*[contains(text(),'Đã đăng thước phim')]` và tăng delay chờ render video lên 25-30s. |
+| **Không tìm thấy ô bình luận trên Fanpage** | Ô bình luận chưa mở sẵn, chỉ có icon 💬 | Dùng `Mouse scroll` cuộn nhẹ ➔ Bấm vào icon 💬 bằng XPath vạn năng rồi mới gõ cmt. |
